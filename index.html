@@ -796,6 +796,14 @@ html.guest .pricechk{display:none}
 .archfield{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);cursor:pointer}
 .archfield span{display:grid;gap:2px}.archfield small{color:var(--muted);font-weight:400}
 .archtag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:#6b7280;color:#fff;font-size:.72rem;font-weight:700;letter-spacing:.02em}
+/* Bought marks: a small green tick on the photo and a short green note (suppliers and products that are in a saved order) */
+:root{--bought:#2e7d32;--bought-bg:#e8f4e6}
+.bpic{position:relative;display:block;flex:none}.bpic>img,.bpic>.noimg{display:block}
+.btick{position:absolute;inset-inline-end:-5px;bottom:-5px;width:18px;height:18px;border-radius:50%;background:var(--bought) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2.2'/%3E%3C/svg%3E") center/13px no-repeat;box-shadow:0 0 0 2px var(--surface);pointer-events:none;z-index:1}
+.pmcell .btick{inset-inline-end:6px;bottom:auto;top:6px}
+.bnote,.sup .who small.bnote{color:var(--bought);font-weight:600}
+.prod .nm .bnote{display:block;font-size:.76rem}
+.btag{display:inline-block;margin-block:5px 0;margin-inline-end:4px;padding:2px 9px;border-radius:999px;background:var(--bought-bg);color:var(--bought);font-size:.76rem;font-weight:700}
 .wxrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .wxopen{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-color:#07c160;background:#07c160;color:#fff;font-size:.88rem}
 /* Sign-in screen + cloud save status */
@@ -1948,7 +1956,7 @@ function cardHTML(c, actions){
   return `<article class="pcard">
     <div class="img" data-card="${c.id || ''}" data-i="0">${imgBlock}</div>
     <div class="body">
-      <div><h3 dir="auto">${esc(pname(c)) || L('Product name','اسم المنتج')}</h3>${c.archived ? `<span class="archtag">${L('Archived', 'مؤرشف')}</span>` : ''}${altNames(c)}${c.sample ? `<p class="sup">${L('Example','مثال')}</p>` : ''}</div>
+      <div><h3 dir="auto">${esc(pname(c)) || L('Product name','اسم المنتج')}</h3>${c.archived ? `<span class="archtag">${L('Archived', 'مؤرشف')}</span>` : ''}${boughtTag(c)}${altNames(c)}${c.sample ? `<p class="sup">${L('Example','مثال')}</p>` : ''}</div>
       <div>
         <p class="costcap">${L('Unit cost','تكلفة الوحدة')}${vs.length ? uom : ''} <span>(${L('entered in','أُدخلت بـ')} ${pr.cur})</span></p>
         ${vs.length ? `<div class="vtable${priceStale(c) ? ' stale' : ''}">
@@ -2765,6 +2773,23 @@ function orderedMap(){
   }
   return m;
 }
+// Bought marks for the supplier list, supplier profile and product cards. They come from the saved orders every time,
+// so a new order marks its products and supplier by itself, and a deleted order takes its marks away.
+// prods: product id → what was ordered; sups: supplier key → how many of their products were bought
+function boughtInfo(){
+  const prods = new Map([...orderedMap()].filter(([, o]) => o.qty > 0)), sups = new Map();
+  for (const b of bills) for (const l of b.lines || []) { const k = supKey(l.sup); if (k && num(l.qty) > 0) sups.set(k, 0); }
+  for (const c of cards) { const k = supKey(c.supplier); if (k && prods.has(c.id)) sups.set(k, (sups.get(k) || 0) + 1); }
+  return {prods, sups};
+}
+const BTICK = '<span class="btick" aria-hidden="true"></span>';
+// "8 bought" beside a supplier; just "Bought" when the ordered products are no longer in the app
+function boughtSup(bi, name){ const n = bi.sups.get(supKey(name)); return n === undefined ? '' : n ? L(`${n} bought`, `${n} تم شراؤها`) : L('Bought', 'تم الشراء'); }
+function boughtTag(c){
+  const o = c.sample ? null : boughtInfo().prods.get(c.id); if (!o) return '';
+  const u = (c.uom || '').trim(), uom = !u || /^pcs?$/i.test(u) ? L('pcs', 'قطعة') : u;
+  return `<span class="btag">✓ ${esc(`${L('Bought', 'تم الشراء')} · ${qn(o.qty)} ${uom}`)}</span>`;
+}
 let shopOrd = null;   // orderedMap() for the current render
 const shopList = () => cards.filter(c => !c.sample);
 function curOf(c){ return c.cur === 'USD' ? 'USD' : 'RMB'; }
@@ -3264,6 +3289,8 @@ function saveBill(b){
   store.set(BILLS_KEY, bills); updateBillsTile(); return true;
 }
 function updateBillsTile(){
+  for (const s of $('gallery').children) if (s.dataset.pid) { s.innerHTML = ''; delete s.dataset.pid; }   // their Bought tag may have changed
+  fillSlides();
   const t = $('billsTileN'); if (!t) return;
   const n = bills.length;
   t.textContent = n ? L(`${n} saved ${n === 1 ? 'order' : 'orders'}`, `عدد الطلبات المحفوظة: ${n}`) : L('Order summaries you saved from the cart', 'ملخصات الطلبات المحفوظة من السلة');
@@ -5183,7 +5210,7 @@ function spStars(k, f){
 }
 function renderSupProfile(){
   const k = spOpen; if (!k) return;
-  const guest = !!window.APP_IS_GUEST, p = spOf(k), r = suppliers[k] || {}, name = spName(k), prods = spProducts(k);
+  const guest = !!window.APP_IS_GUEST, p = spOf(k), r = suppliers[k] || {}, name = spName(k), prods = spProducts(k), bi = boughtInfo(), bs = boughtSup(bi, name);
   $('spTitle').textContent = L('Supplier profile', 'ملف المورّد');
   const card = supplierCard(name), wx = supplierLink(name), wa = supplierWa(name);
   const contact = p.contact || spContactGuess(k), addrZh = p.addrZh || spAddrZhGuess(k);
@@ -5196,7 +5223,7 @@ function renderSupProfile(){
   $('spBody').innerHTML = `
     <div class="sphead">${card ? `<img class="spcard" src="${esc(card)}" alt="${esc(L('Business card', 'بطاقة العمل'))}" data-spcard>` : `<span class="spcard ph" aria-hidden="true"></span>`}
       <div class="spwho"><h3 dir="auto">${esc(name)}</h3>${!guest && p.status ? `<span class="spbadge s-${esc(p.status)}">${esc(L(st[1], st[2]))}</span>` : ''}
-        <small>${esc(L(`${prods.length} ${prods.length === 1 ? 'product' : 'products'}`, `${prods.length} منتج`))}${r.storeId ? ` · ${esc(r.storeId)}` : ''}</small></div></div>
+        <small>${esc(L(`${prods.length} ${prods.length === 1 ? 'product' : 'products'}`, `${prods.length} منتج`))}${r.storeId ? ` · ${esc(r.storeId)}` : ''}${bs ? ` · <span class="bnote">✓ ${esc(bs)}</span>` : ''}</small></div></div>
     ${sec(L('Contact', 'التواصل'), `<div class="spbtns">${wx ? `<button type="button" class="wxopen" data-wx="${esc(wx)}">${WX_ICON}${L('Open in WeChat', 'فتح في WeChat')}</button>` : ''}${wa ? waHTML(wa) : ''}</div>
       ${!guest && contact ? `<p class="sptext" dir="auto">${spLinkify(contact)}</p>` : ''}
       ${guest ? (contact ? `<p class="sptext" dir="auto">${spLinkify(contact)}</p>` : '') : `<details class="spedit"><summary>${esc(L('Edit contact', 'تعديل بيانات التواصل'))}</summary>${ta('contact', p.contact || contact, L('Name, mobile, WeChat ID, e-mail', 'الاسم، الجوال، معرّف WeChat، البريد'), 3)}</details>`}
@@ -5216,7 +5243,7 @@ function renderSupProfile(){
       ${ta('notes', p.notes, L('e.g. slow to reply; gave 5% off at 200 cartons; packaging weak', 'مثال: بطيء في الرد؛ خصم 5% عند 200 كرتون؛ التغليف ضعيف'), 3)}
       <p class="hint" style="margin:0">${esc(L('Only you can see the terms and your verdict.', 'الشروط وتقييمك تظهر لك فقط.'))}</p>`, 'spverdict')}
     ${sec(L('Their products', 'منتجاتهم'), `${prods.length ? `<div class="pmgrid">${prods.map(c => { const im = imgsOf(c)[0], path = im && window.APP_PHOTOS ? APP_PHOTOS.pathOf(im) : '';
-        return `<button type="button" class="pmcell" data-spprod="${esc(c.id)}">${im ? `<img ${path ? `data-pmimg="${esc(path)}"` : `src="${esc(im)}"`} alt="" decoding="async">` : `<span class="spnoimg"></span>`}<span class="pmcap" dir="auto">${esc(pname(c))}</span></button>`; }).join('')}</div>
+        return `<button type="button" class="pmcell" data-spprod="${esc(c.id)}">${im ? `<img ${path ? `data-pmimg="${esc(path)}"` : `src="${esc(im)}"`} alt="" decoding="async">` : `<span class="spnoimg"></span>`}${bi.prods.has(c.id) ? BTICK : ''}<span class="pmcap" dir="auto">${esc(pname(c))}</span></button>`; }).join('')}</div>
       <button type="button" class="suppdf" data-suppdf="${esc(name.toLowerCase())}">${esc(L(`Export price list PDF (${prods.length})`, `تصدير قائمة الأسعار PDF (${prods.length})`))}</button>` : '<p class="sptext">—</p>'}`)}`;
   if (window.APP_PHOTOS && typeof pmWant === 'function') { try { pmItems(); pmWant(prods.map(c => imgsOf(c)[0]).map(u => APP_PHOTOS.pathOf(u)).filter(Boolean)); } catch(e) {} }
 }
@@ -5733,23 +5760,26 @@ function renderSuppliers(force){
   if (!cards.length) { $('supList').innerHTML = `<p class="empty">${L('No products saved yet. Add a product with a supplier name to see it here.','لا توجد منتجات محفوظة بعد. أضف منتجًا مع اسم المورّد ليظهر هنا.')}</p>`; return; }
   if (!list.length) { $('supList').innerHTML = `<p class="empty">${L('No supplier matches that search.','لا يوجد مورّد يطابق البحث.')}</p>`; return; }
   const chev = '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  const bi = boughtInfo();
   $('supList').innerHTML = list.map(g => {
+    const bs = g.none ? '' : boughtSup(bi, g.name);
     const biz = (g.items.find(({c}) => c.biz) || {}).c;
     const factories = [...new Set(g.items.map(({c}) => (c.factory||'').trim()).filter(Boolean))];
     const storeIds = [...new Set(g.items.map(({c}) => (c.storeId||'').trim()).filter(Boolean))];
     const bc = biz ? `<img class="bc" loading="lazy" src="${biz.biz}" alt="${L('Business card','بطاقة العمل')}" data-biz="${biz.id}">` : `<span class="bc ph" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M14 10h4M14 13.5h3"/></svg></span>`;
     const open = q || list.length === 1;
     const rows = open ? supRows(g) : '';
-    return `<details class="sup" data-gi="${list.indexOf(g)}"${open ? ' open' : ''}><summary>${bc}<span class="who"><strong>${esc(g.name)}</strong><small>${g.none ? L('Products without a supplier name','منتجات بدون اسم مورّد') : `${L('Factory','المصنع')}: ${factories.length ? esc(factories.join(' · ')) : '—'} · ${L('Store ID','رقم المتجر')}: ${esc(storeIds.join(' · ')) || '—'}`}</small></span><span class="n">${g.all && g.all !== g.items.length ? g.items.length + '/' + g.all : g.items.length}</span>${chev}</summary><div class="supbar">${!g.none ? `<button type="button" class="primary spopen" data-supprof="${esc(g.name)}">${L('Supplier profile', 'ملف المورّد')}</button>` : ''}${!g.none && supplierLink(g.name) ? `<button type="button" class="wxopen" data-wx="${esc(supplierLink(g.name))}">${WX_ICON}${L('Open in WeChat', 'فتح في WeChat')}</button>` : ''}${!g.none && supplierWa(g.name) ? waHTML(supplierWa(g.name)) : ''}<button type="button" class="suppdf" data-suppdf="${esc(g.none ? '\u0000' : g.name.toLowerCase())}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>${L(`Export PDF (${g.all || g.items.length} ${(g.all || g.items.length) === 1 ? 'product' : 'products'})`, `تصدير PDF (${g.all || g.items.length} منتج)`)}</button></div><ul>${rows}</ul></details>`;
+    return `<details class="sup" data-gi="${list.indexOf(g)}"${open ? ' open' : ''}><summary>${bs ? `<span class="bpic">${bc}${BTICK}</span>` : bc}<span class="who"><strong>${esc(g.name)}</strong><small>${g.none ? L('Products without a supplier name','منتجات بدون اسم مورّد') : `${L('Factory','المصنع')}: ${factories.length ? esc(factories.join(' · ')) : '—'} · ${L('Store ID','رقم المتجر')}: ${esc(storeIds.join(' · ')) || '—'}`}</small>${bs ? `<small class="bnote">${esc(bs)}</small>` : ''}</span><span class="n">${g.all && g.all !== g.items.length ? g.items.length + '/' + g.all : g.items.length}</span>${chev}</summary><div class="supbar">${!g.none ? `<button type="button" class="primary spopen" data-supprof="${esc(g.name)}">${L('Supplier profile', 'ملف المورّد')}</button>` : ''}${!g.none && supplierLink(g.name) ? `<button type="button" class="wxopen" data-wx="${esc(supplierLink(g.name))}">${WX_ICON}${L('Open in WeChat', 'فتح في WeChat')}</button>` : ''}${!g.none && supplierWa(g.name) ? waHTML(supplierWa(g.name)) : ''}<button type="button" class="suppdf" data-suppdf="${esc(g.none ? '\u0000' : g.name.toLowerCase())}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>${L(`Export PDF (${g.all || g.items.length} ${(g.all || g.items.length) === 1 ? 'product' : 'products'})`, `تصدير PDF (${g.all || g.items.length} منتج)`)}</button></div><ul>${rows}</ul></details>`;
   }).join('');
   supView = list;
 }
 const SUP_CHEV = '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 // a supplier's product rows; each product's full card is drawn when its row is opened
 function supRows(g){
+  const bi = boughtInfo();
   return g.items.map(({c}) => {
-    const im = imgsOf(c)[0];
-    return `<li><details class="prod" data-pid="${esc(c.id)}"><summary>${im ? `<img src="${im}" alt="" loading="lazy">` : '<span class="noimg"></span>'}<span class="nm">${esc(pname(c))}</span><span class="pc">${rowPrice(c)}</span>${SUP_CHEV}</summary><div class="pbody"></div></details></li>`;
+    const im = imgsOf(c)[0], pic = im ? `<img src="${im}" alt="" loading="lazy">` : '<span class="noimg"></span>', b = !c.sample && bi.prods.has(c.id);
+    return `<li><details class="prod" data-pid="${esc(c.id)}"><summary>${b ? `<span class="bpic">${pic}${BTICK}</span>` : pic}<span class="nm">${esc(pname(c))}${b ? `<small class="bnote">${L('Bought', 'تم الشراء')}</small>` : ''}</span><span class="pc">${rowPrice(c)}</span>${SUP_CHEV}</summary><div class="pbody"></div></details></li>`;
   }).join('');
 }
 $('supList').addEventListener('toggle', e => {
