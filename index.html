@@ -1277,8 +1277,7 @@ if (typeof JSZip !== 'function') (function(){
   const CARDS = 'pcm.cards.v1', ORDER_KEY = 'meta:cardOrder', SIGN_SECONDS = 60 * 60 * 24 * 7;
   const T = (en, ar, zh) => LANG === 'ar' ? ar : LANG === 'zh' ? zh : en;
 
-  let sb = null, timer = null, running = null, warned = false, lastOrder = '', guest = false, booted = false, leaving = false, reauthing = null;
-  const GUEST_KEY = 'pcm.guest';
+  let sb = null, timer = null, running = null, warned = false, lastOrder = '', booted = false, leaving = false, reauthing = null;
   const lsTry = (fn) => { try { return fn(); } catch(e) { return null; } };
   const cache = {}, dirty = new Set();
   const savedSig = new Map();     // card id -> signature last written
@@ -1405,7 +1404,7 @@ if (typeof JSZip !== 'function') (function(){
       badge(dirty.size ? T('Saving…', 'جارٍ الحفظ…', '正在保存…') : '');
     } catch(err) {
       keys.forEach(k => dirty.add(k));
-      if (!guest && await signedOut(err)) { clearTimeout(timer); timer = null; reauth(); return; }
+      if (await signedOut(err)) { clearTimeout(timer); timer = null; reauth(); return; }
       warn(err);
       clearTimeout(timer); timer = setTimeout(flush, 8000);
     }
@@ -1417,7 +1416,7 @@ if (typeof JSZip !== 'function') (function(){
     try { const { data } = await sb.auth.getSession(); return !(data && data.session); } catch(e) { return false; }
   }
   function reauth(){
-    if (reauthing || leaving || guest) return reauthing;
+    if (reauthing || leaving) return reauthing;
     badge(T('Not saved · sign in again', 'لم يُحفظ · سجّل الدخول مرة أخرى', '未保存 · 请重新登录'), true);
     reauthing = (async () => {
       await loginScreen(T('Your sign-in has ended, so your latest changes are not saved yet. Sign in again and they will be saved.', 'انتهت جلسة الدخول، لذلك لم تُحفظ آخر تغييراتك بعد. سجّل الدخول مرة أخرى وستُحفظ.', '登录已过期，最近的更改尚未保存。请重新登录，更改将会保存。'), true);
@@ -1495,12 +1494,11 @@ if (typeof JSZip !== 'function') (function(){
 
   window.APP_STORE = {
     get(k, d){ return Object.prototype.hasOwnProperty.call(cache, k) ? cache[k] : d; },
-    set(k, v){ cache[k] = v; if (guest) return true; dirty.add(k); schedule(); return true; }   // guests: changes stay on screen only
+    set(k, v){ cache[k] = v; dirty.add(k); schedule(); return true; }
   };
-  Object.defineProperty(window, 'APP_IS_GUEST', { get: () => guest });
+  Object.defineProperty(window, 'APP_IS_GUEST', { get: () => false });   // guest view is closed: only the admin sign-in opens the app
   window.APP_STORAGE_FLUSH = flush;
   window.APP_SIGN_OUT = async () => {
-    if (guest) { lsTry(() => localStorage.removeItem(GUEST_KEY)); location.reload(); return; }
     try { await flush(); } catch(e) {}
     if (dirty.size && !confirm(T('Some changes are not saved yet. Sign out anyway?', 'بعض التغييرات لم تُحفظ بعد. هل تريد تسجيل الخروج على أي حال؟', '部分更改尚未保存。仍要退出吗？'))) return;
     leaving = true;
@@ -1577,11 +1575,9 @@ if (typeof JSZip !== 'function') (function(){
           <div class="field"><label for="lgPass">${T('Password', 'كلمة المرور', '密码')}</label><input id="lgPass" type="password" autocomplete="current-password" dir="ltr" required></div>
           <p class="gatemsg bad" id="lgMsg" role="alert" ${errText ? '' : 'hidden'}>${errText || ''}</p>
           <button type="submit" class="gatebtn" id="lgBtn">${T('Sign in', 'تسجيل الدخول', '登录')}</button>
-          ${again ? '' : `<button type="button" class="gatefresh" id="lgGuest">${T('Enter as guest (view only)', 'الدخول كضيف (عرض فقط)', '以访客身份进入（仅查看）')}</button>`}
         </form>`;
       const f = box.querySelector('form'), msg = box.querySelector('#lgMsg'), btn = box.querySelector('#lgBtn');
       box.querySelector('#lgUser').focus();
-      if (!again) box.querySelector('#lgGuest').addEventListener('click', () => { lsTry(() => localStorage.setItem(GUEST_KEY, '1')); box.hidden = true; resolve('guest'); });
       f.addEventListener('submit', async e => {
         e.preventDefault();
         const user = box.querySelector('#lgUser').value.trim(), pass = box.querySelector('#lgPass').value;
@@ -1591,7 +1587,7 @@ if (typeof JSZip !== 'function') (function(){
         try {
           const { error } = await sb.auth.signInWithPassword({ email, password: pass });
           if (error) throw error;
-          lsTry(() => localStorage.removeItem(GUEST_KEY)); box.hidden = true; resolve('admin');
+          box.hidden = true; resolve();
         } catch(err) {
           const net = !err || err.status === 0 || /fetch|network/i.test(err.message || '');
           msg.textContent = net ? T("Couldn't reach the server. Check your internet connection and try again.", 'تعذّر الوصول إلى الخادم. تحقّق من اتصال الإنترنت وحاول مرة أخرى.', '无法连接服务器。请检查网络后重试。')
@@ -1615,24 +1611,23 @@ if (typeof JSZip !== 'function') (function(){
     sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'pcm.auth' } });
     let { data: { session } } = await sb.auth.getSession();
     if (!session) {
-      const how = lsTry(() => localStorage.getItem(GUEST_KEY)) === '1' ? 'guest' : await loginScreen();
-      if (how === 'guest') {
-        guest = true; document.documentElement.classList.add('guest');
-        const bar = document.createElement('div'); bar.className = 'guestbar'; bar.setAttribute('role', 'status');
-        const paint = () => { bar.innerHTML = `<span>${T('Guest view · you can look around, but nothing you change is saved', 'وضع الضيف · يمكنك التصفّح، لكن لن يُحفظ أي تغيير', '访客模式 · 可以浏览，但任何更改都不会保存')}</span><button type="button">${T('Sign in', 'تسجيل الدخول', '登录')}</button>`; bar.querySelector('button').onclick = () => window.APP_SIGN_OUT(); };
-        paint(); document.body.insertBefore(bar, document.body.firstChild);
-        document.addEventListener('change', e => { if (e.target.closest && e.target.closest('[data-langpick]')) setTimeout(paint, 0); });
-        document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-lang],[data-glang]')) setTimeout(paint, 0); });
-      }
+      // a device that opened guest view before: forget that, and the photo links it kept
+      if (lsTry(() => localStorage.getItem('pcm.guest'))) lsTry(() => ['pcm.guest', 'pcm.photolinks.v1', ALBUM_LINKS].forEach(k => localStorage.removeItem(k)));
+      await loginScreen();
     }
-    try { sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && booted && !guest && !leaving) setTimeout(reauth, 0); }); } catch(e) {}
+    try { sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && booted && !leaving) setTimeout(reauth, 0); }); } catch(e) {}
     for (;;) {
       const b = document.getElementById('boot'); b.hidden = false;
-      try { await loadAll(); booted = true; break; }
+      try {
+        await loadAll();
+        // without a sign-in the database answers with nothing instead of an error: ask to sign in, never show an empty app
+        const { data } = await sb.auth.getSession(); if (!data.session) throw Object.assign(new Error('auth session ended'), { status: 401 });
+        booted = true; break;
+      }
       catch(err) {
         console.warn('Load failed:', err);
         const auth = err && (err.status === 401 || /jwt|token|auth/i.test(err.message || ''));
-        if (auth && !guest) { try { await sb.auth.signOut({ scope: 'local' }); } catch(e) {} await loginScreen(T('Your session ended. Please sign in again.', 'انتهت الجلسة. سجّل الدخول مرة أخرى.', '会话已过期，请重新登录。')); continue; }
+        if (auth) { try { await sb.auth.signOut({ scope: 'local' }); } catch(e) {} await loginScreen(T('Your session ended. Please sign in again.', 'انتهت الجلسة. سجّل الدخول مرة أخرى.', '会话已过期，请重新登录。')); continue; }
         fatal(T("Couldn't load your data. Check your internet connection and try again.", 'تعذّر تحميل بياناتك. تحقّق من اتصال الإنترنت وحاول مرة أخرى.', '无法加载数据。请检查网络后重试。'));
         return new Promise(() => {});
       }
