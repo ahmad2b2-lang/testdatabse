@@ -527,6 +527,7 @@ input[aria-invalid="true"]{border-color:var(--danger);background:#fdf3f1}
 .agsups li .bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.agsups li .bar i{display:block;height:100%;background:var(--accent)}
 .agsups b{font-family:var(--mono);font-weight:500;font-size:.78rem;white-space:nowrap}
 .agsups em{grid-column:1/-1;font-style:normal;font-size:.76rem;color:#8a5300;font-weight:600}.agsups em.ok{color:var(--accent)}
+.agtot{display:flex;justify-content:space-between;gap:12px;font-size:.86rem;align-items:start}.agtot .tri{text-align:end;font-family:var(--mono)}
 .agot{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(5.5rem,1fr));gap:6px}
 .agot div{background:var(--sunk);border-radius:8px;padding:6px 8px;min-width:0}.agot dt{font-size:.7rem;color:var(--muted);font-weight:600}.agot dd{margin:0;font-family:var(--mono);font-size:.84rem;font-weight:600;overflow-wrap:anywhere}
 .agob{display:flex;flex-wrap:wrap;gap:6px}.agob button{min-height:36px;font-size:.8rem;padding:0 12px}.agob .del{color:var(--danger)}
@@ -4567,19 +4568,16 @@ function agOrdersHTML(){
   const all = agSel === 'all', cv = agCurOf(agSel);
   const tracked = bills.filter(b => ag.orders[b.id] && (all || ag.orders[b.id].agent === agSel)), untracked = bills.filter(b => !ag.orders[b.id]);
   const rows = tracked.map(b => {
-    const o = ag.orders[b.id], inf = agOrderInfo(b, agOrdCur(b, cv)), O = v => curS(v, inf.cur), O3 = v => triHTML(v, inf.cur, b.rates), pct = v => inf.goods ? Math.max(0, Math.min(100, v)) : 0;
+    const o = ag.orders[b.id];
     return `<div class="agord" data-agord="${esc(b.id)}">
       <div class="agoh"><span><b class="mono">${esc(b.no)}</b>${b.note ? `<small dir="auto">${esc(b.note)}</small>` : ''}</span>
         <span class="agohs">${agMany() ? `<select data-agmove="${esc(b.id)}" aria-label="${esc(L('Agent for this order', 'وكيل هذا الطلب'))}">${ag.agents.map(a => `<option value="${esc(a.id)}"${a.id === o.agent ? ' selected' : ''}>${esc(agName(a.id))}</option>`).join('')}</select>` : ''}
         <select data-agstatus="${esc(b.id)}" aria-label="${esc(L('Order stage', 'مرحلة الطلب'))}">${AG_STATUS.map(s => `<option value="${s}"${s === o.status ? ' selected' : ''}>${esc(agStatusName(s))}</option>`).join('')}</select></span></div>
-      <ul class="agsups">${inf.groups.map(g => `<li><span dir="auto">${esc(g.name)}</span><span class="bar"><i style="width:${g.total ? pct(g.paid / g.total * 100) : 0}%"></i></span>
-        <b>${O(g.paid)} / ${O(g.total)}</b><em class="${g.left > 0.01 ? '' : 'ok'}">${esc(g.left > 0.01 ? L(`${O(g.left)} left`, `متبقٍ ${O(g.left)}`) : g.left < -0.01 ? L(`paid ${O(-g.left)} more than the order`, `دُفع ${O(-g.left)} أكثر من الطلب`) : L('paid in full', 'مدفوع بالكامل'))}</em></li>`).join('')}</ul>
-      <dl class="agot"><div><dt>${esc(L('Goods', 'البضاعة'))}</dt><dd class="tri">${O3(inf.goods)}</dd></div><div><dt>${esc(L('Paid', 'المدفوع'))}</dt><dd class="tri">${O3(inf.paid)}</dd></div><div><dt>${esc(L('Left to pay', 'المتبقي'))}</dt><dd class="tri">${O3(Math.max(0, inf.left))}</dd></div>${inf.other ? `<div><dt>${esc(L('Other costs', 'تكاليف أخرى'))}</dt><dd class="tri">${O3(inf.other)}</dd></div>` : ''}</dl>
-      ${inf.loose ? `<p class="hint">${esc(L(`${O(inf.loose)} of supplier payments don't say which supplier; they count in Paid but not on a supplier line.`, `${O(inf.loose)} من مدفوعات الموردين بدون تحديد المورّد؛ محسوبة في المدفوع وليست على سطر مورّد.`))}</p>` : ''}
+      <div class="agtot"><span dir="auto">${esc([...new Set(b.lines.map(l => l.sup || L('No supplier', 'بدون مورّد')))].join(' · '))}</span><span class="tri">${triHTML(num(b.tt.final) || 0, b.cur, b.rates)}</span></div>
       <div class="agob"><button type="button" data-agpay="${esc(b.id)}">${esc(L('+ Payment for this order', '+ دفعة لهذا الطلب'))}</button><button type="button" data-agopen="${esc(b.id)}">${esc(L('Open order', 'فتح الطلب'))}</button><button type="button" class="del" data-aguntrack="${esc(b.id)}">${esc(L('Remove', 'إزالة'))}</button></div></div>`;
   }).join('');
   return `<section class="panel agorders" style="gap:12px"><p class="eyebrow">${esc(all ? L('Orders with the agents', 'الطلبات لدى الوكلاء') : L('Orders with the agent', 'الطلبات لدى الوكيل'))}</p>
-    ${rows || `<p class="hint" style="margin:0">${esc(bills.length ? L('Add a saved order to follow what has been paid to each supplier and what is left.', 'أضف طلبًا محفوظًا لمتابعة المدفوع لكل مورّد والمتبقي.') : L('Save an order from the cart first; then add it here to follow its payments.', 'احفظ طلبًا من السلة أولًا، ثم أضفه هنا لمتابعة مدفوعاته.'))}</p>`}
+    ${rows || `<p class="hint" style="margin:0">${esc(bills.length ? L('Add a saved order to follow its stage.', 'أضف طلبًا محفوظًا لمتابعة مرحلته.') : L('Save an order from the cart first; then add it here to follow its stage.', 'احفظ طلبًا من السلة أولًا، ثم أضفه هنا لمتابعة مرحلته.'))}</p>`}
     ${untracked.length ? `<div class="agaddord"><select id="agTrackSel" aria-label="${esc(L('Saved order', 'طلب محفوظ'))}"><option value="">${esc(L('Add a saved order…', 'إضافة طلب محفوظ…'))}</option>${untracked.map(b => `<option value="${esc(b.id)}">${esc(b.no)}${b.note ? ' – ' + esc(b.note) : ''}</option>`).join('')}</select>${all && agMany() ? `<select id="agTrackAg" aria-label="${esc(L('Agent', 'الوكيل'))}">${ag.agents.map(a => `<option value="${esc(a.id)}">${esc(agName(a.id))}</option>`).join('')}</select>` : ''}<button type="button" id="agTrack">${esc(L('Add', 'إضافة'))}</button></div>` : ''}</section>`;
 }
 function renderAgent(){
@@ -5403,10 +5401,9 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-supp
 // Saved order page: a line showing what was paid through the agent
 function agBillNote(b){
   if (window.APP_IS_GUEST || !ag.orders[b.id]) return '';
-  const inf = agOrderInfo(b), rmbS = v => curS(v, inf.cur);
   if (agMany()) { const who = agName(ag.orders[b.id].agent);
-    return `<p class="dtmsg">${esc(L(`With ${who}: ${agStatusName(ag.orders[b.id].status)} · paid ${rmbS(inf.paid)} of ${rmbS(inf.goods)}`, `لدى ${who}: ${agStatusName(ag.orders[b.id].status)} · دُفع ${rmbS(inf.paid)} من ${rmbS(inf.goods)}`))} <button type="button" class="linkbtn" data-goagent="${esc(ag.orders[b.id].agent)}">${esc(L('Agent account', 'حساب الوكيل'))}</button></p>`; }
-  return `<p class="dtmsg">${esc(L(`With the agent: ${agStatusName(ag.orders[b.id].status)} · paid ${rmbS(inf.paid)} of ${rmbS(inf.goods)}`, `لدى الوكيل: ${agStatusName(ag.orders[b.id].status)} · دُفع ${rmbS(inf.paid)} من ${rmbS(inf.goods)}`))} <button type="button" class="linkbtn" data-goagent>${esc(L('Agent account', 'حساب الوكيل'))}</button></p>`;
+    return `<p class="dtmsg">${esc(L(`With ${who}: ${agStatusName(ag.orders[b.id].status)}`, `لدى ${who}: ${agStatusName(ag.orders[b.id].status)}`))} <button type="button" class="linkbtn" data-goagent="${esc(ag.orders[b.id].agent)}">${esc(L('Agent account', 'حساب الوكيل'))}</button></p>`; }
+  return `<p class="dtmsg">${esc(L(`With the agent: ${agStatusName(ag.orders[b.id].status)}`, `لدى الوكيل: ${agStatusName(ag.orders[b.id].status)}`))} <button type="button" class="linkbtn" data-goagent>${esc(L('Agent account', 'حساب الوكيل'))}</button></p>`;
 }
 
 // ---- statement PDF (in the app's language) ----
@@ -5440,16 +5437,16 @@ async function renderAgentPages(sel = agSel){
   }});
   // orders
   const tracked = bills.filter(b => ag.orders[b.id] && (all || ag.orders[b.id].agent === sel));
-  const OC = [[M, 300], [M + 300, 200], [M + 500, 200], [M + 700, 200], [M + 900, 200]];
+  const OC = [[M, 500], [M + 500, 300], [M + 840, 260]];
   if (tracked.length) {
     bl.push({h: 70, draw: (ctx, y) => T(ctx, L('Orders', 'الطلبات'), M, y + 16, F(700, 30), FG)});
-    bl.push({h: 50, draw: (ctx, y) => { [L('Order', 'الطلب'), L('Goods', 'البضاعة'), L('Paid', 'المدفوع'), L('Left to pay', 'المتبقي'), L('Stage', 'المرحلة')].forEach((h, i) => T(ctx, h, i && i < 4 ? OC[i][0] + OC[i][1] - 10 : OC[i][0] + 10, y + 12, F(600, 20), MUT, i && i < 4 ? 'e' : 's')); hline(ctx, y + 46, 2.5, FG); }});
+    bl.push({h: 50, draw: (ctx, y) => { [L('Order', 'الطلب'), L('Total', 'الإجمالي'), L('Stage', 'المرحلة')].forEach((h, i) => T(ctx, h, i === 1 ? OC[i][0] + OC[i][1] - 10 : OC[i][0] + 10, y + 12, F(600, 20), MUT, i === 1 ? 'e' : 's')); hline(ctx, y + 46, 2.5, FG); }});
     for (const b of tracked) {
-      const inf = agOrderInfo(b, agOrdCur(b, vcur)), O = v => curS(v, inf.cur), note = lines([all && agMany() ? agName(ag.orders[b.id].agent) : '', b.note || ''].filter(Boolean).join(' · '), F(500, 18), 280, 1)[0] || '';
+      const note = lines([all && agMany() ? agName(ag.orders[b.id].agent) : '', b.note || ''].filter(Boolean).join(' · '), F(500, 18), 280, 1)[0] || '';
       bl.push({h: note ? 74 : 54, draw: (ctx, y) => {
         T(ctx, b.no, OC[0][0] + 10, y + 14, F(600, 22), FG); if (note) T(ctx, note, OC[0][0] + 10, y + 44, F(500, 18), MUT);
-        [O(inf.goods), O(inf.paid), O(Math.max(0, inf.left))].forEach((v, i) => T(ctx, v, OC[i + 1][0] + OC[i + 1][1] - 10, y + 14, F(i === 2 ? 700 : 500, 22), FG, 'e'));
-        T(ctx, agStatusName(ag.orders[b.id].status), OC[4][0] + 10, y + 14, F(500, 21), ACC);
+        T(ctx, moneyIn(num(b.tt.final) || 0, b.cur), OC[1][0] + OC[1][1] - 10, y + 14, F(700, 22), FG, 'e');
+        T(ctx, agStatusName(ag.orders[b.id].status), OC[2][0] + 10, y + 14, F(500, 21), ACC);
         hline(ctx, y + (note ? 72 : 52));
       }});
     }
