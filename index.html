@@ -22,7 +22,7 @@ html:not(.app-ready) .wrap{visibility:hidden}
 <body>
 <title>Product Card Maker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Kufi+Arabic:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Kufi+Arabic:wght@500;700&display=swap">
 <style>
 /* Layout: single column on phone — form, then live card preview, then saved cards. Two columns on wide screens. */
 :root{
@@ -95,7 +95,6 @@ button.link{min-height:auto;padding:0;border:0;background:none;color:var(--accen
 .prices div+div{border-left:1px solid var(--line)}
 .prices small{display:block;font-family:var(--mono);font-size:.68rem;color:var(--muted);letter-spacing:.06em}
 .prices b{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:500;font-size:1rem;overflow-wrap:anywhere}
-.prices .main{background:var(--sunk)}
 .prices.long b{font-size:.84rem;letter-spacing:-.02em;overflow-wrap:normal;white-space:nowrap}
 .meta{display:flex;justify-content:space-between;gap:10px;font-size:.84rem;color:var(--muted);flex-wrap:wrap}
 .meta b{color:var(--fg);font-family:var(--mono);font-weight:500}
@@ -168,7 +167,6 @@ html.guest .tplbtn{display:none}
 .tile.primary .ic{background:rgba(255,255,255,.18);color:var(--accent-fg)}
 .tile strong{display:block;font-family:var(--display);font-size:1.2rem;font-weight:700}
 .tile small{display:block;font-size:.86rem;font-weight:400;opacity:.8;margin-top:2px}
-.prices .main{background:var(--leaf)}
 .costrow{display:flex;gap:8px}
 .costrow select{width:auto;flex:none;font-family:var(--mono);font-weight:500;padding-inline-end:6px}
 .costrow .money{flex:1;min-width:0}
@@ -364,7 +362,7 @@ input[aria-invalid="true"]{border-color:var(--danger);background:#fdf3f1}
 .vtable .vrow{border-top:1px solid var(--line);align-items:center}
 .vtable .vn{font-size:.84rem;font-weight:600}
 .vtable b{font-family:var(--mono);font-weight:500;font-variant-numeric:tabular-nums;font-size:.8rem}
-.vtable .main{background:var(--leaf)}
+.prices b,.vtable .vrow > b{font-weight:400}.prices b.real,.vtable .vrow > b.real{font-weight:700}   /* only the real price is bold; the others are calculated from it */
 /* Language picker on every page */
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .langpick{position:relative;display:inline-flex;align-items:center;gap:5px;flex:none;min-height:38px;padding:0 10px;border:1px solid var(--accent);border-radius:10px;background:var(--leaf);color:var(--accent);font-weight:700;font-size:.88rem;line-height:1}
@@ -796,7 +794,6 @@ html.guest .guestonly{display:block;margin:0;padding:9px 12px;border-radius:10px
 html.guest #saveBtn{opacity:.55}
 /* Price age, database search, WeChat links */
 .prices.stale,.vtable.stale{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger);background:#fdf3f1}
-.prices.stale .main,.vtable.stale .main{background:#fbe1db}
 .prices.stale b,.vtable.stale b{color:var(--danger)}
 .pricedate{margin:6px 0 0;font-size:.76rem;color:var(--muted)}
 .stalenote{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;font-size:.8rem;color:var(--danger);font-weight:600}
@@ -2038,12 +2035,12 @@ function cardHTML(c, actions){
       <div>
         <p class="costcap">${L('Unit cost','تكلفة الوحدة')}${vs.length ? uom : ''} <span>(${L('entered in','أُدخلت بـ')} ${pr.cur})</span></p>
         ${vs.length ? `<div class="vtable${priceStale(c) ? ' stale' : ''}">
-          <div class="vhead"><span>${L('Variant','الخيار')}</span><span>RMB</span><span>USD</span><span class="main">SAR</span></div>
-          ${vs.map((v, i) => `<div class="vrow"><span class="vn" dir="auto">${esc(variantName(v, i))}${(v.name || '').trim() && vcode(v) ? `<small dir="ltr">${esc(vcode(v))}</small>` : ''}</span><b>${fmt(v.rmb)}</b><b>${fmt(v.usd)}</b><b class="main">${fmt(v.sar)}</b></div>`).join('')}
+          <div class="vhead"><span>${L('Variant','الخيار')}</span><span>RMB</span><span>USD</span><span>SAR</span></div>
+          ${vs.map((v, i) => `<div class="vrow"><span class="vn" dir="auto">${esc(variantName(v, i))}${(v.name || '').trim() && vcode(v) ? `<small dir="ltr">${esc(vcode(v))}</small>` : ''}</span><b${pr.cur === 'RMB' ? ' class="real"' : ''}>${fmt(v.rmb)}</b><b${pr.cur === 'USD' ? ' class="real"' : ''}>${fmt(v.usd)}</b><b>${fmt(v.sar)}</b></div>`).join('')}
         </div>` : `<div class="prices${priceStale(c) ? ' stale' : ''}${Math.max(fmt(pr.rmb).length, fmt(pr.usd).length, fmt(pr.sar).length) > 8 ? ' long' : ''}">
-          <div><small>RMB${uom}</small><b>¥${fmt(pr.rmb)}</b></div>
-          <div><small>USD${uom}</small><b>$${fmt(pr.usd)}</b></div>
-          <div class="main"><small>SAR${uom}</small><b>${fmt(pr.sar)}</b></div>
+          <div><small>RMB${uom}</small><b${pr.cur === 'RMB' ? ' class="real"' : ''}>¥${fmt(pr.rmb)}</b></div>
+          <div><small>USD${uom}</small><b${pr.cur === 'USD' ? ' class="real"' : ''}>$${fmt(pr.usd)}</b></div>
+          <div><small>SAR${uom}</small><b>${fmt(pr.sar)}</b></div>
         </div>`}
         ${priceNote(c)}
       </div>
@@ -5613,13 +5610,12 @@ async function renderShareImage(c, photoIdx){
     y += 50;
     const vsx = variantsOf(c);
     if (vsx.length) {
-      // variant table: name column, then RMB, USD and SAR (SAR highlighted)
+      // variant table: name column, then RMB, USD and SAR (the real price in bold)
       const tw = W - 2*P, pw = 200, nw = tw - 3*pw, hh = 58, rh = 66, th = hh + rh * vsx.length;
       const mx = x => rtl ? x : W - x;   // positions are written right-to-left and mirrored for English
       if (draw) {
         ctx.save(); rrect(ctx, P, y, tw, th, 18); ctx.clip();
         ctx.fillStyle = C.sunk || '#f3f5f4'; ctx.fillRect(P, y, tw, hh);
-        ctx.fillStyle = C.leaf; ctx.fillRect(rtl ? P : W - P - pw, y, pw, th);
         ctx.restore();
         ctx.fillStyle = C.muted; ctx.font = `600 25px ${B}`;
         T(ctx, L('Variant','الخيار'), R - 20, y + 16, nw - 32);
@@ -5630,8 +5626,7 @@ async function renderShareImage(c, photoIdx){
           ctx.beginPath(); ctx.moveTo(P, ry); ctx.lineTo(W - P, ry); ctx.stroke();
           ctx.fillStyle = C.fg; ctx.font = `600 30px ${B}`;
           T(ctx, wrapLines(ctx, variantName(v, i), nw - 36, 1)[0] || '', R - 20, ry + 17);
-          ctx.font = `500 31px ${M}`;
-          [fmt(v.rmb), fmt(v.usd), fmt(v.sar)].forEach((val, k) => T(ctx, val, R - nw - k*pw - 20, ry + 17, pw - 34, 'ltr'));
+          [fmt(v.rmb), fmt(v.usd), fmt(v.sar)].forEach((val, k) => { ctx.font = `${CURS3[k] === pr.cur ? 700 : 400} 31px ${M}`; T(ctx, val, R - nw - k*pw - 20, ry + 17, pw - 34, 'ltr'); });
         });
         ctx.beginPath();
         for (let k = 0; k < 3; k++) { const x = mx(R - nw - k*pw); ctx.moveTo(x, y); ctx.lineTo(x, y + th); }
@@ -5642,11 +5637,10 @@ async function renderShareImage(c, photoIdx){
     }
     const bw = (W - 2*P) / 3, bh = 150;
     if (draw && !vsx.length) {
-      [['RMB', '¥' + fmt(pr.rmb), false], ['USD', '$' + fmt(pr.usd), false], ['SAR', fmt(pr.sar), true]].forEach(([lab, val, hi], i) => {
+      [['RMB', '¥' + fmt(pr.rmb)], ['USD', '$' + fmt(pr.usd)], ['SAR', fmt(pr.sar)]].forEach(([lab, val], i) => {
         const x = W - P - (i + 1) * bw;
-        if (hi) { ctx.save(); rrect(ctx, P, y, W - 2*P, bh, 18); ctx.clip(); ctx.fillStyle = C.leaf; ctx.fillRect(rtl ? x : W - x - bw, y, bw, bh); ctx.restore(); }
         ctx.fillStyle = C.muted; ctx.font = `500 26px ${B}`; T(ctx, lab + uom, x + bw - 24, y + 24, bw - 40);
-        ctx.fillStyle = C.fg; ctx.font = `500 46px ${M}`; T(ctx, val, x + bw - 24, y + 72, bw - 40, 'ltr');
+        ctx.fillStyle = C.fg; ctx.font = `${lab === pr.cur ? 700 : 400} 46px ${M}`; T(ctx, val, x + bw - 24, y + 72, bw - 40, 'ltr');
       });
       ctx.strokeStyle = C.line; ctx.lineWidth = 2; rrect(ctx, P, y, W - 2*P, bh, 18); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(P + bw, y); ctx.lineTo(P + bw, y + bh); ctx.moveTo(P + 2*bw, y); ctx.lineTo(P + 2*bw, y + bh); ctx.stroke();
